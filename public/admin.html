@@ -27,6 +27,21 @@
             <button type="submit">Envoyer à tous</button>
         </form>
 
+        <h2>Message privé à un participant</h2>
+        <p id="dm-feedback"></p>
+        <form id="dm-form">
+            <select id="dm-room" required>
+                <option value="Salle 1">Salle 1</option>
+                <option value="Salle 2">Salle 2</option>
+                <option value="Salle 3">Salle 3</option>
+            </select>
+            <select id="dm-participant" required>
+                <option value="">Aucun participant</option>
+            </select>
+            <input id="dm-input" type="text" placeholder="Message privé" required />
+            <button type="submit">Envoyer au participant</button>
+        </form>
+
         <h2>Ouvrir un sondage</h2>
         <p id="poll-feedback"></p>
         <form id="open-poll-form">
@@ -58,6 +73,11 @@
         const adminPanel = document.getElementById("admin-panel");
         const announcementForm = document.getElementById("announcement-form");
         const announcementInput = document.getElementById("announcement-input");
+        const dmForm = document.getElementById("dm-form");
+        const dmRoomSelect = document.getElementById("dm-room");
+        const dmParticipantSelect = document.getElementById("dm-participant");
+        const dmInput = document.getElementById("dm-input");
+        const dmFeedback = document.getElementById("dm-feedback");
         const openPollForm = document.getElementById("open-poll-form");
         const pollRoomSelect = document.getElementById("poll-room");
         const pollQuestionInput = document.getElementById("poll-question");
@@ -66,6 +86,40 @@
         const adminPollsContainer = document.getElementById("admin-polls");
 
         let adminSocket = null;
+        let allParticipants = [];
+
+        const showDmFeedback = (message, ok) => {
+            dmFeedback.textContent = message;
+            dmFeedback.style.color = ok ? "green" : "red";
+        };
+
+        const renderDmParticipants = () => {
+            const selectedRoom = dmRoomSelect.value;
+            const currentSelected = dmParticipantSelect.value;
+            const inRoom = allParticipants.filter((p) => p.room === selectedRoom);
+
+            dmParticipantSelect.innerHTML = "";
+            if (inRoom.length === 0) {
+                const empty = document.createElement("option");
+                empty.value = "";
+                empty.textContent = "Aucun participant dans cette salle";
+                dmParticipantSelect.appendChild(empty);
+                return;
+            }
+
+            inRoom.forEach((p) => {
+                const option = document.createElement("option");
+                option.value = p.socketId;
+                option.textContent = p.pseudo;
+                dmParticipantSelect.appendChild(option);
+            });
+
+            if (inRoom.some((p) => p.socketId === currentSelected)) {
+                dmParticipantSelect.value = currentSelected;
+            }
+        };
+
+        dmRoomSelect.addEventListener("change", renderDmParticipants);
 
         const showFeedback = (message, ok) => {
             pollFeedback.textContent = message;
@@ -139,16 +193,28 @@
 
             adminSocket.on("rooms:list", (rooms) => {
                 pollRoomSelect.innerHTML = "";
+                dmRoomSelect.innerHTML = "";
                 rooms.forEach((room) => {
-                    const option = document.createElement("option");
-                    option.value = room;
-                    option.textContent = room;
-                    pollRoomSelect.appendChild(option);
+                    const option1 = document.createElement("option");
+                    option1.value = room;
+                    option1.textContent = room;
+                    pollRoomSelect.appendChild(option1);
+
+                    const option2 = document.createElement("option");
+                    option2.value = room;
+                    option2.textContent = room;
+                    dmRoomSelect.appendChild(option2);
                 });
+                renderDmParticipants();
             });
 
             adminSocket.on("admin:polls", (polls) => {
                 renderAdminPolls(polls);
+            });
+
+            adminSocket.on("admin:participants", (participants) => {
+                allParticipants = participants;
+                renderDmParticipants();
             });
         });
 
@@ -157,6 +223,29 @@
             if (!adminSocket) return;
             adminSocket.emit("announcement", announcementInput.value);
             announcementInput.value = "";
+        });
+
+        dmForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            if (!adminSocket) return;
+            const socketId = dmParticipantSelect.value;
+            if (!socketId) {
+                showDmFeedback("Choisis un participant présent dans la salle.", false);
+                return;
+            }
+
+            adminSocket.emit(
+                "admin:direct-message",
+                { socketId, message: dmInput.value },
+                (res) => {
+                    if (res.ok) {
+                        showDmFeedback(res.message, true);
+                        dmInput.value = "";
+                    } else {
+                        showDmFeedback(res.error, false);
+                    }
+                },
+            );
         });
 
         openPollForm.addEventListener("submit", (e) => {

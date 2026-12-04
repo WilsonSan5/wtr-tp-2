@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import type {
     AdminActionResponse,
     ClosePollPayload,
+    DirectMessagePayload,
     JoinRoomPayload,
     LoginPayload,
     OpenPollPayload,
@@ -13,6 +14,7 @@ import {
     ROOMS,
     closePollInRoom,
     getAllPollsWithResults,
+    getAllRoomParticipants,
     getParticipantsInRoom,
     getPollsWithResultsByRoom,
     isPseudoTaken,
@@ -53,6 +55,7 @@ io.on("connection", (socket) => {
             "room:participants",
             getParticipantsInRoom(previousRoom),
         );
+        admin.emit("admin:participants", getAllRoomParticipants());
     };
 
     socket.on("auth:login", ({ pseudo }: LoginPayload) => {
@@ -107,6 +110,7 @@ io.on("connection", (socket) => {
             "room:participants",
             getParticipantsInRoom(cleanRoom),
         );
+        admin.emit("admin:participants", getAllRoomParticipants());
         socket.emit("poll:list", getPollsWithResultsByRoom(cleanRoom));
     });
 
@@ -149,6 +153,7 @@ io.on("connection", (socket) => {
                 "room:participants",
                 getParticipantsInRoom(previousRoom),
             );
+            admin.emit("admin:participants", getAllRoomParticipants());
         }
         console.log("a user disconnected", socket.id);
     });
@@ -168,12 +173,42 @@ admin.on("connection", (socket) => {
     console.log("admin connected", socket.id);
     socket.emit("rooms:list", ROOMS);
     socket.emit("admin:polls", getAllPollsWithResults());
+    socket.emit("admin:participants", getAllRoomParticipants());
 
     socket.on("announcement", (message: string) => {
         const cleanMessage = message?.trim();
         if (!cleanMessage) return;
         io.emit("announcement", cleanMessage);
     });
+
+    socket.on(
+        "admin:direct-message",
+        (
+            { socketId, message }: DirectMessagePayload,
+            callback?: (res: AdminActionResponse) => void,
+        ) => {
+            const cleanMessage = message?.trim();
+            if (!cleanMessage) {
+                callback?.({ ok: false, error: "Le message est requis." });
+                return;
+            }
+
+            const target = participants.get(socketId);
+            if (!target || !target.room) {
+                callback?.({
+                    ok: false,
+                    error: "Participant introuvable dans une salle.",
+                });
+                return;
+            }
+
+            io.to(socketId).emit("direct:message", cleanMessage);
+            callback?.({
+                ok: true,
+                message: `Message envoyé à ${target.pseudo} (${target.room}).`,
+            });
+        },
+    );
 
     socket.on(
         "poll:open",

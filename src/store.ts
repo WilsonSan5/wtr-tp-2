@@ -1,5 +1,6 @@
 import type {
     AdminActionResponse,
+    AdminParticipant,
     OpenPollPayload,
     Participant,
     Poll,
@@ -58,6 +59,20 @@ const toPollWithResults = (poll: Poll): PollWithResults => {
 
 export const getParticipantsInRoom = (room: string): Participant[] => {
     return Array.from(participants.values()).filter((p) => p.room === room);
+};
+
+export const getAllRoomParticipants = (): AdminParticipant[] => {
+    const list: AdminParticipant[] = [];
+    for (const [socketId, participant] of participants.entries()) {
+        if (participant.room) {
+            list.push({
+                socketId,
+                pseudo: participant.pseudo,
+                room: participant.room,
+            });
+        }
+    }
+    return list;
 };
 
 export const isPseudoTaken = (

@@ -12,6 +12,7 @@
     <p><a href="/admin.html">Espace animateur</a></p>
 
     <p id="announcement" style="font-weight: bold; color: blue;"></p>
+    <p id="direct-message" style="font-weight: bold; color: purple;"></p>
     <p id="error" style="color: red;"></p>
 
     <section id="login-section">
@@ -45,6 +46,7 @@
         const socket = io();
 
         const announcementElement = document.getElementById("announcement");
+        const directMessageElement = document.getElementById("direct-message");
         const errorElement = document.getElementById("error");
         const loginSection = document.getElementById("login-section");
         const loginForm = document.getElementById("login-form");
@@ -101,6 +103,10 @@
 
         socket.on("announcement", (message) => {
             announcementElement.textContent = `Annonce : ${message}`;
+        });
+
+        socket.on("direct:message", (message) => {
+            directMessageElement.textContent = `Message privé de l'animateur : ${message}`;
         });
 
         socket.on("room:error", (message) => {

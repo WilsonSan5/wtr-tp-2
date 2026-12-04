@@ -47,3 +47,14 @@ export type ClosePollPayload = {
 export type AdminActionResponse =
     | { ok: true; message: string; poll?: PollWithResults }
     | { ok: false; error: string };
+
+export type AdminParticipant = {
+    socketId: string;
+    pseudo: string;
+    room: string;
+};
+
+export type DirectMessagePayload = {
+    socketId: string;
+    message: string;
+};
