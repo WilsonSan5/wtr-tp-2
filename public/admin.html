@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Espace animateur</title>
+</head>
+
+<body>
+    <h1>Espace animateur</h1>
+    <p><a href="/">Retour aux sondages</a></p>
+
+    <p id="error" style="color: red;"></p>
+
+    <form id="admin-login">
+        <input id="token" type="password" placeholder="Token animateur" />
+        <button type="submit">Se connecter</button>
+    </form>
+
+    <section id="admin-panel" hidden>
+        <p style="color: green;">Connecté en tant qu'animateur</p>
+
+        <h2>Envoyer une annonce</h2>
+        <form id="announcement-form">
+            <input id="announcement-input" type="text" placeholder="Message d'annonce" required />
+            <button type="submit">Envoyer à tous</button>
+        </form>
+
+        <h2>Ouvrir un sondage</h2>
+        <p id="poll-feedback"></p>
+        <form id="open-poll-form">
+            <select id="poll-room" required>
+                <option value="Salle 1">Salle 1</option>
+                <option value="Salle 2">Salle 2</option>
+                <option value="Salle 3">Salle 3</option>
+            </select>
+            <br />
+            <input id="poll-question" type="text" placeholder="Question du sondage" required />
+            <br />
+            <input class="poll-choice" type="text" placeholder="Choix 1" required />
+            <input class="poll-choice" type="text" placeholder="Choix 2" required />
+            <input class="poll-choice" type="text" placeholder="Choix 3 (optionnel)" />
+            <input class="poll-choice" type="text" placeholder="Choix 4 (optionnel)" />
+            <br />
+            <button type="submit">Ouvrir le sondage</button>
+        </form>
+
+        <h2>Sondages</h2>
+        <div id="admin-polls"></div>
+    </section>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const errorElement = document.getElementById("error");
+        const loginForm = document.getElementById("admin-login");
+        const tokenInput = document.getElementById("token");
+        const adminPanel = document.getElementById("admin-panel");
+        const announcementForm = document.getElementById("announcement-form");
+        const announcementInput = document.getElementById("announcement-input");
+        const openPollForm = document.getElementById("open-poll-form");
+        const pollRoomSelect = document.getElementById("poll-room");
+        const pollQuestionInput = document.getElementById("poll-question");
+        const pollChoiceInputs = Array.from(document.querySelectorAll(".poll-choice"));
+        const pollFeedback = document.getElementById("poll-feedback");
+        const adminPollsContainer = document.getElementById("admin-polls");
+
+        let adminSocket = null;
+
+        const showFeedback = (message, ok) => {
+            pollFeedback.textContent = message;
+            pollFeedback.style.color = ok ? "green" : "red";
+        };
+
+        const renderAdminPolls = (polls) => {
+            adminPollsContainer.innerHTML = "";
+            if (polls.length === 0) {
+                adminPollsContainer.textContent = "Aucun sondage.";
+                return;
+            }
+
+            polls.forEach((poll) => {
+                const block = document.createElement("div");
+                const title = document.createElement("h4");
+                title.textContent = `[${poll.room}] ${poll.question} (${poll.open ? "Ouvert" : "Clos"})`;
+                block.appendChild(title);
+
+                const ul = document.createElement("ul");
+                poll.choices.forEach((choice) => {
+                    const li = document.createElement("li");
+                    li.textContent = `${choice} : ${poll.results[choice] ?? 0} vote(s)`;
+                    ul.appendChild(li);
+                });
+                block.appendChild(ul);
+
+                if (poll.open) {
+                    const closeButton = document.createElement("button");
+                    closeButton.type = "button";
+                    closeButton.textContent = `Clôturer (${poll.room})`;
+                    closeButton.addEventListener("click", () => {
+                        adminSocket.emit("poll:close", { room: poll.room }, (res) => {
+                            if (res.ok) {
+                                showFeedback(res.message, true);
+                            } else {
+                                showFeedback(res.error, false);
+                            }
+                        });
+                    });
+                    block.appendChild(closeButton);
+                }
+
+                adminPollsContainer.appendChild(block);
+            });
+        };
+
+        loginForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            errorElement.textContent = "";
+
+            if (adminSocket) {
+                adminSocket.disconnect();
+            }
+
+            adminSocket = io("/admin", {
+                auth: { token: tokenInput.value },
+            });
+
+            adminSocket.on("connect", () => {
+                errorElement.textContent = "";
+                loginForm.hidden = true;
+                adminPanel.hidden = false;
+            });
+
+            adminSocket.on("connect_error", (err) => {
+                console.error(err.message);
+                errorElement.textContent = err.message;
+                adminPanel.hidden = true;
+            });
+
+            adminSocket.on("rooms:list", (rooms) => {
+                pollRoomSelect.innerHTML = "";
+                rooms.forEach((room) => {
+                    const option = document.createElement("option");
+                    option.value = room;
+                    option.textContent = room;
+                    pollRoomSelect.appendChild(option);
+                });
+            });
+
+            adminSocket.on("admin:polls", (polls) => {
+                renderAdminPolls(polls);
+            });
+        });
+
+        announcementForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            if (!adminSocket) return;
+            adminSocket.emit("announcement", announcementInput.value);
+            announcementInput.value = "";
+        });
+
+        openPollForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            if (!adminSocket) return;
+
+            const choices = pollChoiceInputs
+                .map((input) => input.value.trim())
+                .filter((value) => value.length > 0);
+
+            adminSocket.emit(
+                "poll:open",
+                {
+                    room: pollRoomSelect.value,
+                    question: pollQuestionInput.value,
+                    choices,
+                },
+                (res) => {
+                    if (res.ok) {
+                        showFeedback(res.message, true);
+                        pollQuestionInput.value = "";
+                        pollChoiceInputs.forEach((input) => {
+                            input.value = "";
+                        });
+                    } else {
+                        showFeedback(res.error, false);
+                    }
+                },
+            );
+        });
+    </script>
+</body>
+
+</html>

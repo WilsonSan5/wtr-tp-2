@@ -1,4 +1,11 @@
-import type { Participant, Poll, PollWithResults, Vote } from "./types.js";
+import type {
+    AdminActionResponse,
+    OpenPollPayload,
+    Participant,
+    Poll,
+    PollWithResults,
+    Vote,
+} from "./types.js";
 
 export const ROOMS = ["Salle 1", "Salle 2", "Salle 3"] as const;
 
@@ -34,6 +41,21 @@ export const polls: Poll[] = [
 
 export const votes: Vote[] = [];
 
+let nextPollId = polls.length + 1;
+
+const toPollWithResults = (poll: Poll): PollWithResults => {
+    const results: Record<string, number> = {};
+    for (const choice of poll.choices) {
+        results[choice] = 0;
+    }
+    for (const vote of votes) {
+        if (vote.pollId === poll.id && vote.choice in results) {
+            results[vote.choice] = (results[vote.choice] ?? 0) + 1;
+        }
+    }
+    return { ...poll, results };
+};
+
 export const getParticipantsInRoom = (room: string): Participant[] => {
     return Array.from(participants.values()).filter((p) => p.room === room);
 };
@@ -56,18 +78,85 @@ export const isPseudoTaken = (
 export const getPollsWithResultsByRoom = (room: string): PollWithResults[] => {
     return polls
         .filter((poll) => poll.room === room)
-        .map((poll) => {
-            const results: Record<string, number> = {};
-            for (const choice of poll.choices) {
-                results[choice] = 0;
-            }
-            for (const vote of votes) {
-                if (vote.pollId === poll.id && vote.choice in results) {
-                    results[vote.choice] = (results[vote.choice] ?? 0) + 1;
-                }
-            }
-            return { ...poll, results };
-        });
+        .map(toPollWithResults);
+};
+
+export const getAllPollsWithResults = (): PollWithResults[] => {
+    return polls.map(toPollWithResults);
+};
+
+export const openPoll = ({
+    room,
+    question,
+    choices,
+}: OpenPollPayload): AdminActionResponse => {
+    const cleanRoom = room?.trim();
+    if (!cleanRoom || !isValidRoom(cleanRoom)) {
+        return { ok: false, error: "Salle invalide." };
+    }
+
+    const cleanQuestion = question?.trim();
+    if (!cleanQuestion) {
+        return { ok: false, error: "La question est requise." };
+    }
+
+    const cleanChoices = Array.isArray(choices)
+        ? choices.map((c) => c.trim()).filter((c) => c.length > 0)
+        : [];
+
+    if (cleanChoices.length < 2 || cleanChoices.length > 4) {
+        return { ok: false, error: "Un sondage doit avoir entre 2 et 4 choix." };
+    }
+
+    if (new Set(cleanChoices).size !== cleanChoices.length) {
+        return { ok: false, error: "Les choix doivent être distincts." };
+    }
+
+    const alreadyOpen = polls.some((p) => p.room === cleanRoom && p.open);
+    if (alreadyOpen) {
+        return {
+            ok: false,
+            error: `Un sondage est déjà ouvert dans ${cleanRoom}.`,
+        };
+    }
+
+    const poll: Poll = {
+        id: nextPollId++,
+        room: cleanRoom,
+        question: cleanQuestion,
+        choices: cleanChoices,
+        open: true,
+    };
+    polls.push(poll);
+
+    return {
+        ok: true,
+        message: `Sondage ouvert dans ${cleanRoom}.`,
+        poll: toPollWithResults(poll),
+    };
+};
+
+export const closePollInRoom = (room: string): AdminActionResponse => {
+    const cleanRoom = room?.trim();
+    if (!cleanRoom || !isValidRoom(cleanRoom)) {
+        return { ok: false, error: "Salle invalide." };
+    }
+
+    const openPollInRoom = polls.find((p) => p.room === cleanRoom && p.open);
+    if (!openPollInRoom) {
+        return {
+            ok: false,
+            error: `Aucun sondage ouvert dans ${cleanRoom}.`,
+        };
+    }
+
+    openPollInRoom.open = false;
+
+    return {
+        ok: true,
+        message: `Sondage clos dans ${cleanRoom}.`,
+        poll: toPollWithResults(openPollInRoom),
+    };
 };
 
 export const recordVote = (

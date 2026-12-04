@@ -33,3 +33,17 @@ export type VotePayload = {
 export type PollWithResults = Poll & {
     results: Record<string, number>;
 };
+
+export type OpenPollPayload = {
+    room: string;
+    question: string;
+    choices: string[];
+};
+
+export type ClosePollPayload = {
+    room: string;
+};
+
+export type AdminActionResponse =
+    | { ok: true; message: string; poll?: PollWithResults }
+    | { ok: false; error: string };

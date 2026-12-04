@@ -9,7 +9,9 @@
 
 <body>
     <h1>Sondages en temps réel</h1>
+    <p><a href="/admin.html">Espace animateur</a></p>
 
+    <p id="announcement" style="font-weight: bold; color: blue;"></p>
     <p id="error" style="color: red;"></p>
 
     <section id="login-section">
@@ -38,6 +40,7 @@
     <script>
         const socket = io();
 
+        const announcementElement = document.getElementById("announcement");
         const errorElement = document.getElementById("error");
         const loginSection = document.getElementById("login-section");
         const loginForm = document.getElementById("login-form");
@@ -92,6 +95,10 @@
             renderRoomButtons();
         });
 
+        socket.on("announcement", (message) => {
+            announcementElement.textContent = `Annonce : ${message}`;
+        });
+
         socket.on("room:error", (message) => {
             errorElement.textContent = message;
         });
@@ -134,7 +141,9 @@
             polls.forEach((poll) => {
                 const form = document.createElement("form");
                 const title = document.createElement("h4");
-                title.textContent = poll.question;
+                title.textContent = poll.open
+                    ? poll.question
+                    : `${poll.question} (Clos — Résultats finaux)`;
                 form.appendChild(title);
 
                 const ul = document.createElement("ul");

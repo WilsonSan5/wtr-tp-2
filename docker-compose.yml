@@ -5,6 +5,7 @@ services:
       - "3000:3000"
     environment:
       - PORT=3000
+      - ADMIN_TOKEN=admin123
     volumes:
       - ./src:/app/src
       - ./public:/app/public

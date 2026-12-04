@@ -1,13 +1,23 @@
 import express from "express";
 import cors from "cors";
 import { Server } from "socket.io";
-import type { JoinRoomPayload, LoginPayload, VotePayload } from "./types.js";
+import type {
+    AdminActionResponse,
+    ClosePollPayload,
+    JoinRoomPayload,
+    LoginPayload,
+    OpenPollPayload,
+    VotePayload,
+} from "./types.js";
 import {
     ROOMS,
+    closePollInRoom,
+    getAllPollsWithResults,
     getParticipantsInRoom,
     getPollsWithResultsByRoom,
     isPseudoTaken,
     isValidRoom,
+    openPoll,
     participants,
     recordVote,
 } from "./store.js";
@@ -18,6 +28,7 @@ app.use(express.json());
 app.use(express.static("public"));
 
 const PORT = Number(process.env.PORT) || 3000;
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "admin123";
 export const server = app.listen(PORT, () =>
     console.log(`http://localhost:${PORT}`));
 
@@ -122,6 +133,9 @@ io.on("connection", (socket) => {
                 "poll:list",
                 getPollsWithResultsByRoom(participant.room),
             );
+            admin.emit("admin:polls", getAllPollsWithResults());
+        } else {
+            socket.emit("room:error", "Vote refusé (sondage clos ou choix invalide).");
         }
     });
 
@@ -138,4 +152,62 @@ io.on("connection", (socket) => {
         }
         console.log("a user disconnected", socket.id);
     });
+});
+
+const admin = io.of("/admin");
+
+admin.use((socket, next) => {
+    const token = socket.handshake.auth.token;
+    if (!token || token !== ADMIN_TOKEN) {
+        return next(new Error("unauthorized"));
+    }
+    next();
+});
+
+admin.on("connection", (socket) => {
+    console.log("admin connected", socket.id);
+    socket.emit("rooms:list", ROOMS);
+    socket.emit("admin:polls", getAllPollsWithResults());
+
+    socket.on("announcement", (message: string) => {
+        const cleanMessage = message?.trim();
+        if (!cleanMessage) return;
+        io.emit("announcement", cleanMessage);
+    });
+
+    socket.on(
+        "poll:open",
+        (
+            payload: OpenPollPayload,
+            callback?: (res: AdminActionResponse) => void,
+        ) => {
+            const res = openPoll(payload);
+            if (res.ok && res.poll) {
+                io.to(res.poll.room).emit(
+                    "poll:list",
+                    getPollsWithResultsByRoom(res.poll.room),
+                );
+                admin.emit("admin:polls", getAllPollsWithResults());
+            }
+            callback?.(res);
+        },
+    );
+
+    socket.on(
+        "poll:close",
+        (
+            payload: ClosePollPayload,
+            callback?: (res: AdminActionResponse) => void,
+        ) => {
+            const res = closePollInRoom(payload?.room);
+            if (res.ok && res.poll) {
+                io.to(res.poll.room).emit(
+                    "poll:list",
+                    getPollsWithResultsByRoom(res.poll.room),
+                );
+                admin.emit("admin:polls", getAllPollsWithResults());
+            }
+            callback?.(res);
+        },
+    );
 });
