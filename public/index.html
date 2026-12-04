@@ -12,18 +12,21 @@
 
     <p id="error" style="color: red;"></p>
 
-    <form id="join-room">
-        <input id="pseudo" type="text" placeholder="Ton pseudo" required />
-        <select id="room" required>
-            <option value="Poll 1">Poll 1</option>
-            <option value="Poll 2">Poll 2</option>
-            <option value="Poll 3">Poll 3</option>
-        </select>
-        <button type="submit">Rejoindre</button>
-    </form>
+    <section id="login-section">
+        <form id="login-form">
+            <input id="pseudo" type="text" placeholder="Ton pseudo" required />
+            <button type="submit">Se connecter</button>
+        </form>
+    </section>
+
+    <section id="lobby-section" hidden>
+        <p>Connecté en tant que <strong id="current-pseudo"></strong></p>
+        <h2>Choisis une room</h2>
+        <div id="room-buttons"></div>
+    </section>
 
     <section id="room-section" hidden>
-        <h2>Room : <span id="current-room"></span> (<span id="current-pseudo"></span>)</h2>
+        <h2>Room : <span id="current-room"></span></h2>
 
         <div id="polls"></div>
         <h3>Participants</h3>
@@ -36,23 +39,40 @@
         const socket = io();
 
         const errorElement = document.getElementById("error");
-        const joinForm = document.getElementById("join-room");
+        const loginSection = document.getElementById("login-section");
+        const loginForm = document.getElementById("login-form");
         const pseudoInput = document.getElementById("pseudo");
-        const roomInput = document.getElementById("room");
+        const lobbySection = document.getElementById("lobby-section");
+        const currentPseudoElement = document.getElementById("current-pseudo");
+        const roomButtonsContainer = document.getElementById("room-buttons");
         const roomSection = document.getElementById("room-section");
         const currentRoomElement = document.getElementById("current-room");
-        const currentPseudoElement = document.getElementById("current-pseudo");
         const leaveButton = document.getElementById("leave-room");
         const participantsList = document.getElementById("participants");
         const pollsContainer = document.getElementById("polls");
 
-        joinForm.addEventListener("submit", (e) => {
+        let availableRooms = ["Poll 1", "Poll 2", "Poll 3"];
+        let activeRoom = null;
+
+        const renderRoomButtons = () => {
+            roomButtonsContainer.innerHTML = "";
+            availableRooms.forEach((room) => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.textContent = room;
+                button.disabled = room === activeRoom;
+                button.addEventListener("click", () => {
+                    errorElement.textContent = "";
+                    socket.emit("room:join", { room });
+                });
+                roomButtonsContainer.appendChild(button);
+            });
+        };
+
+        loginForm.addEventListener("submit", (e) => {
             e.preventDefault();
             errorElement.textContent = "";
-            socket.emit("room:join", {
-                pseudo: pseudoInput.value,
-                room: roomInput.value,
-            });
+            socket.emit("auth:login", { pseudo: pseudoInput.value });
         });
 
         leaveButton.addEventListener("click", () => {
@@ -60,34 +80,36 @@
         });
 
         socket.on("rooms:list", (rooms) => {
-            const currentValue = roomInput.value;
-            roomInput.innerHTML = "";
-            rooms.forEach((room) => {
-                const option = document.createElement("option");
-                option.value = room;
-                option.textContent = room;
-                roomInput.appendChild(option);
-            });
-            if (rooms.includes(currentValue)) {
-                roomInput.value = currentValue;
-            }
+            availableRooms = rooms;
+            renderRoomButtons();
+        });
+
+        socket.on("auth:logged-in", ({ pseudo }) => {
+            errorElement.textContent = "";
+            currentPseudoElement.textContent = pseudo;
+            loginSection.hidden = true;
+            lobbySection.hidden = false;
+            renderRoomButtons();
         });
 
         socket.on("room:error", (message) => {
             errorElement.textContent = message;
         });
 
-        socket.on("room:joined", ({ pseudo, room }) => {
+        socket.on("room:joined", ({ room }) => {
             errorElement.textContent = "";
+            activeRoom = room;
             currentRoomElement.textContent = room;
-            currentPseudoElement.textContent = pseudo;
             roomSection.hidden = false;
+            renderRoomButtons();
         });
 
         socket.on("room:left", () => {
+            activeRoom = null;
             roomSection.hidden = true;
             participantsList.innerHTML = "";
             pollsContainer.innerHTML = "";
+            renderRoomButtons();
         });
 
         socket.on("room:participants", (participants) => {

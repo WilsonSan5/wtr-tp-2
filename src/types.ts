@@ -17,8 +17,11 @@ export type Vote = {
     choice: string;
 };
 
-export type JoinRoomPayload = {
+export type LoginPayload = {
     pseudo: string;
+};
+
+export type JoinRoomPayload = {
     room: string;
 };
 

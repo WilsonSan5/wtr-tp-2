@@ -1,12 +1,12 @@
 import express from "express";
 import cors from "cors";
 import { Server } from "socket.io";
-import type { JoinRoomPayload, VotePayload } from "./types.js";
+import type { JoinRoomPayload, LoginPayload, VotePayload } from "./types.js";
 import {
     ROOMS,
     getParticipantsInRoom,
     getPollsWithResultsByRoom,
-    isPseudoTakenInRoom,
+    isPseudoTaken,
     isValidRoom,
     participants,
     recordVote,
@@ -44,31 +44,54 @@ io.on("connection", (socket) => {
         );
     };
 
-    socket.on("room:join", ({ pseudo, room }: JoinRoomPayload) => {
+    socket.on("auth:login", ({ pseudo }: LoginPayload) => {
         const cleanPseudo = pseudo?.trim();
-        const cleanRoom = room?.trim();
 
-        if (!cleanPseudo || !cleanRoom) {
-            socket.emit("room:error", "Pseudo et nom de room requis.");
+        if (!cleanPseudo) {
+            socket.emit("room:error", "Pseudo requis.");
             return;
         }
 
-        if (!isValidRoom(cleanRoom)) {
+        if (isPseudoTaken(cleanPseudo, socket.id)) {
+            socket.emit("room:error", "Ce pseudo est déjà utilisé.");
+            return;
+        }
+
+        const existing = participants.get(socket.id);
+        participants.set(socket.id, {
+            pseudo: cleanPseudo,
+            room: existing?.room ?? null,
+        });
+
+        socket.emit("auth:logged-in", { pseudo: cleanPseudo });
+    });
+
+    socket.on("room:join", ({ room }: JoinRoomPayload) => {
+        const participant = participants.get(socket.id);
+        if (!participant) {
+            socket.emit("room:error", "Connecte-toi avec un pseudo d'abord.");
+            return;
+        }
+
+        const cleanRoom = room?.trim();
+        if (!cleanRoom || !isValidRoom(cleanRoom)) {
             socket.emit("room:error", "Room invalide.");
             return;
         }
 
-        if (isPseudoTakenInRoom(cleanRoom, cleanPseudo, socket.id)) {
-            socket.emit("room:error", "Ce pseudo est déjà pris dans cette room.");
+        if (participant.room === cleanRoom) {
             return;
         }
 
         leaveCurrentRoom();
 
         socket.join(cleanRoom);
-        participants.set(socket.id, { pseudo: cleanPseudo, room: cleanRoom });
+        participant.room = cleanRoom;
 
-        socket.emit("room:joined", { pseudo: cleanPseudo, room: cleanRoom });
+        socket.emit("room:joined", {
+            pseudo: participant.pseudo,
+            room: cleanRoom,
+        });
         io.to(cleanRoom).emit(
             "room:participants",
             getParticipantsInRoom(cleanRoom),

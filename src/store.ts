@@ -38,15 +38,13 @@ export const getParticipantsInRoom = (room: string): Participant[] => {
     return Array.from(participants.values()).filter((p) => p.room === room);
 };
 
-export const isPseudoTakenInRoom = (
-    room: string,
+export const isPseudoTaken = (
     pseudo: string,
     excludeSocketId?: string,
 ): boolean => {
     for (const [socketId, participant] of participants.entries()) {
         if (
             socketId !== excludeSocketId &&
-            participant.room === room &&
             participant.pseudo.toLowerCase() === pseudo.toLowerCase()
         ) {
             return true;
