@@ -75,7 +75,7 @@ io.on("connection", (socket) => {
 
         const cleanRoom = room?.trim();
         if (!cleanRoom || !isValidRoom(cleanRoom)) {
-            socket.emit("room:error", "Room invalide.");
+            socket.emit("room:error", "Salle invalide.");
             return;
         }
 
@@ -107,7 +107,7 @@ io.on("connection", (socket) => {
     socket.on("vote", ({ pollId, choice }: VotePayload) => {
         const participant = participants.get(socket.id);
         if (!participant || !participant.room) {
-            socket.emit("room:error", "Rejoins une room avant de voter.");
+            socket.emit("room:error", "Rejoins une salle avant de voter.");
             return;
         }
 

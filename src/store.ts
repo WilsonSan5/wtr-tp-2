@@ -1,6 +1,6 @@
 import type { Participant, Poll, PollWithResults, Vote } from "./types.js";
 
-export const ROOMS = ["Poll 1", "Poll 2", "Poll 3"] as const;
+export const ROOMS = ["Salle 1", "Salle 2", "Salle 3"] as const;
 
 export const isValidRoom = (room: string): boolean => {
     return (ROOMS as readonly string[]).includes(room);
@@ -11,21 +11,21 @@ export const participants = new Map<string, Participant>();
 export const polls: Poll[] = [
     {
         id: 1,
-        room: "Poll 1",
+        room: "Salle 1",
         question: "Meilleurs Films",
         choices: ["Interstellar", "Parasite", "Shutter Island"],
         open: true,
     },
     {
         id: 2,
-        room: "Poll 2",
+        room: "Salle 2",
         question: "Meilleur Jeu",
         choices: ["GTA VI", "Phantom Blade 0", "Resident Evil Requiem"],
         open: true,
     },
     {
         id: 3,
-        room: "Poll 3",
+        room: "Salle 3",
         question: "Meilleur Album",
         choices: ["Never Enough - Turnstile", "BE NOT AFRAID - Polyphia", "The darkest place I've ever been - LANDMVRKS"],
         open: true,

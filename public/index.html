@@ -21,17 +21,17 @@
 
     <section id="lobby-section" hidden>
         <p>Connecté en tant que <strong id="current-pseudo"></strong></p>
-        <h2>Choisis une room</h2>
+        <h2>Choisis une salle</h2>
         <div id="room-buttons"></div>
     </section>
 
     <section id="room-section" hidden>
-        <h2>Room : <span id="current-room"></span></h2>
+        <h2><span id="current-room"></span></h2>
 
         <div id="polls"></div>
         <h3>Participants</h3>
         <ul id="participants"></ul>
-        <button id="leave-room" type="button">Quitter la room</button>
+        <button id="leave-room" type="button">Quitter la salle</button>
     </section>
 
     <script src="/socket.io/socket.io.js"></script>
@@ -51,7 +51,7 @@
         const participantsList = document.getElementById("participants");
         const pollsContainer = document.getElementById("polls");
 
-        let availableRooms = ["Poll 1", "Poll 2", "Poll 3"];
+        let availableRooms = ["Salle 1", "Salle 2", "Salle 3"];
         let activeRoom = null;
 
         const renderRoomButtons = () => {
@@ -126,7 +126,7 @@
 
             if (polls.length === 0) {
                 const empty = document.createElement("p");
-                empty.textContent = "Aucun sondage dans cette room.";
+                empty.textContent = "Aucun sondage dans cette salle.";
                 pollsContainer.appendChild(empty);
                 return;
             }
