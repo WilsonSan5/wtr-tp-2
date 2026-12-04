@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebSocket</title>
+</head>
+
+<body>
+    <h1>Sondages en temps réel</h1>
+
+    <p id="error" style="color: red;"></p>
+
+    <form id="join-room">
+        <input id="pseudo" type="text" placeholder="Ton pseudo" required />
+        <select id="room" required>
+            <option value="Poll 1">Poll 1</option>
+            <option value="Poll 2">Poll 2</option>
+            <option value="Poll 3">Poll 3</option>
+        </select>
+        <button type="submit">Rejoindre</button>
+    </form>
+
+    <section id="room-section" hidden>
+        <h2>Room : <span id="current-room"></span> (<span id="current-pseudo"></span>)</h2>
+
+        <div id="polls"></div>
+        <h3>Participants</h3>
+        <ul id="participants"></ul>
+        <button id="leave-room" type="button">Quitter la room</button>
+    </section>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+
+        const errorElement = document.getElementById("error");
+        const joinForm = document.getElementById("join-room");
+        const pseudoInput = document.getElementById("pseudo");
+        const roomInput = document.getElementById("room");
+        const roomSection = document.getElementById("room-section");
+        const currentRoomElement = document.getElementById("current-room");
+        const currentPseudoElement = document.getElementById("current-pseudo");
+        const leaveButton = document.getElementById("leave-room");
+        const participantsList = document.getElementById("participants");
+        const pollsContainer = document.getElementById("polls");
+
+        joinForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            errorElement.textContent = "";
+            socket.emit("room:join", {
+                pseudo: pseudoInput.value,
+                room: roomInput.value,
+            });
+        });
+
+        leaveButton.addEventListener("click", () => {
+            socket.emit("room:leave");
+        });
+
+        socket.on("rooms:list", (rooms) => {
+            const currentValue = roomInput.value;
+            roomInput.innerHTML = "";
+            rooms.forEach((room) => {
+                const option = document.createElement("option");
+                option.value = room;
+                option.textContent = room;
+                roomInput.appendChild(option);
+            });
+            if (rooms.includes(currentValue)) {
+                roomInput.value = currentValue;
+            }
+        });
+
+        socket.on("room:error", (message) => {
+            errorElement.textContent = message;
+        });
+
+        socket.on("room:joined", ({ pseudo, room }) => {
+            errorElement.textContent = "";
+            currentRoomElement.textContent = room;
+            currentPseudoElement.textContent = pseudo;
+            roomSection.hidden = false;
+        });
+
+        socket.on("room:left", () => {
+            roomSection.hidden = true;
+            participantsList.innerHTML = "";
+            pollsContainer.innerHTML = "";
+        });
+
+        socket.on("room:participants", (participants) => {
+            participantsList.innerHTML = "";
+            participants.forEach((participant) => {
+                const li = document.createElement("li");
+                li.textContent = participant.pseudo;
+                participantsList.appendChild(li);
+            });
+        });
+
+        socket.on("poll:list", (polls) => {
+            pollsContainer.innerHTML = "";
+
+            if (polls.length === 0) {
+                const empty = document.createElement("p");
+                empty.textContent = "Aucun sondage dans cette room.";
+                pollsContainer.appendChild(empty);
+                return;
+            }
+
+            polls.forEach((poll) => {
+                const form = document.createElement("form");
+                const title = document.createElement("h4");
+                title.textContent = poll.question;
+                form.appendChild(title);
+
+                const ul = document.createElement("ul");
+                poll.choices.forEach((choice) => {
+                    const li = document.createElement("li");
+                    const label = document.createElement("label");
+                    const radio = document.createElement("input");
+                    radio.type = "radio";
+                    radio.name = `poll-${poll.id}`;
+                    radio.value = choice;
+                    radio.disabled = !poll.open;
+
+                    label.appendChild(radio);
+                    label.append(` ${choice} - ${poll.results[choice] ?? 0}`);
+                    li.appendChild(label);
+                    ul.appendChild(li);
+                });
+                form.appendChild(ul);
+
+                if (poll.open) {
+                    const submit = document.createElement("button");
+                    submit.type = "submit";
+                    submit.textContent = "Voter";
+                    form.appendChild(submit);
+                }
+
+                form.addEventListener("submit", (e) => {
+                    e.preventDefault();
+                    const selected = form.querySelector(`input[name="poll-${poll.id}"]:checked`);
+                    if (!selected) return;
+                    socket.emit("vote", { pollId: poll.id, choice: selected.value });
+                });
+
+                pollsContainer.appendChild(form);
+            });
+        });
+    </script>
+</body>
+
+</html>
