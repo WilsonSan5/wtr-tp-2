@@ -122,24 +122,27 @@ io.on("connection", (socket) => {
     socket.on("vote", ({ pollId, choice }: VotePayload) => {
         const participant = participants.get(socket.id);
         if (!participant || !participant.room) {
-            socket.emit("room:error", "Rejoins une salle avant de voter.");
+            socket.emit("vote:response", {
+                ok: false,
+                error: "Rejoins une salle avant de voter.",
+            });
             return;
         }
 
-        const updated = recordVote(
+        const res = recordVote(
             pollId,
             participant.room,
             participant.pseudo,
             choice,
         );
-        if (updated) {
+        socket.emit("vote:response", res);
+
+        if (res.ok) {
             io.to(participant.room).emit(
                 "poll:list",
                 getPollsWithResultsByRoom(participant.room),
             );
             admin.emit("admin:polls", getAllPollsWithResults());
-        } else {
-            socket.emit("room:error", "Vote refusé (sondage clos ou choix invalide).");
         }
     });
 

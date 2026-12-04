@@ -6,6 +6,7 @@ import type {
     Poll,
     PollWithResults,
     Vote,
+    VoteResponse,
 } from "./types.js";
 
 export const ROOMS = ["Salle 1", "Salle 2", "Salle 3"] as const;
@@ -179,19 +180,27 @@ export const recordVote = (
     room: string,
     pseudo: Participant["pseudo"],
     choice: string,
-): boolean => {
+): VoteResponse => {
     const poll = polls.find((p) => p.id === pollId && p.room === room);
-    if (!poll || !poll.open || !poll.choices.includes(choice)) {
-        return false;
+    if (!poll) {
+        return { ok: false, error: "Sondage introuvable dans cette salle." };
     }
 
-    const existingVote = votes.find(
+    if (!poll.open) {
+        return { ok: false, error: "Sondage clos." };
+    }
+
+    if (!poll.choices.includes(choice)) {
+        return { ok: false, error: "Choix inconnu." };
+    }
+
+    const alreadyVoted = votes.some(
         (v) => v.pollId === pollId && v.pseudo === pseudo,
     );
-    if (existingVote) {
-        existingVote.choice = choice;
-    } else {
-        votes.push({ pollId, pseudo, choice });
+    if (alreadyVoted) {
+        return { ok: false, error: "Vote déjà fait." };
     }
-    return true;
+
+    votes.push({ pollId, pseudo, choice });
+    return { ok: true, message: "Vote accepté." };
 };

@@ -30,6 +30,10 @@ export type VotePayload = {
     choice: string;
 };
 
+export type VoteResponse =
+    | { ok: true; message: string }
+    | { ok: false; error: string };
+
 export type PollWithResults = Poll & {
     results: Record<string, number>;
 };

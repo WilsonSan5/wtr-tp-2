@@ -11,9 +11,11 @@
     <h1>Sondages en temps réel</h1>
     <p><a href="/admin.html">Espace animateur</a></p>
 
-    <p id="announcement" style="font-weight: bold; color: blue;"></p>
-    <p id="direct-message" style="font-weight: bold; color: purple;"></p>
-    <p id="error" style="color: red;"></p>
+    <div style="position: fixed; top: 10px; right: 10px; border-radius: 10px; border: 1px solid #ccc; padding: 10px;">
+        <p id="announcement" style="font-weight: bold; color: blue;"></p>
+        <p id="direct-message" style="font-weight: bold; color: purple;"></p>
+        <p id="error" style="color: red;"></p>
+    </div>
 
     <section id="login-section">
         <form id="login-form">
@@ -36,6 +38,7 @@
         <h2><span id="current-room"></span></h2>
 
         <div id="polls"></div>
+        <p id="vote-feedback"></p>
         <h3>Participants</h3>
         <ul id="participants"></ul>
         <button id="leave-room" type="button">Quitter la salle</button>
@@ -47,6 +50,7 @@
 
         const announcementElement = document.getElementById("announcement");
         const directMessageElement = document.getElementById("direct-message");
+        const voteFeedbackElement = document.getElementById("vote-feedback");
         const errorElement = document.getElementById("error");
         const loginSection = document.getElementById("login-section");
         const loginForm = document.getElementById("login-form");
@@ -109,12 +113,23 @@
             directMessageElement.textContent = `Message privé de l'animateur : ${message}`;
         });
 
+        socket.on("vote:response", (res) => {
+            if (res.ok) {
+                voteFeedbackElement.textContent = res.message;
+                voteFeedbackElement.style.color = "green";
+            } else {
+                voteFeedbackElement.textContent = res.error;
+                voteFeedbackElement.style.color = "red";
+            }
+        });
+
         socket.on("room:error", (message) => {
             errorElement.textContent = message;
         });
 
         socket.on("room:joined", ({ room }) => {
             errorElement.textContent = "";
+            voteFeedbackElement.textContent = "";
             activeRoom = room;
             currentRoomElement.textContent = room;
             roomSection.hidden = false;
@@ -123,6 +138,7 @@
 
         socket.on("room:left", () => {
             activeRoom = null;
+            voteFeedbackElement.textContent = "";
             roomSection.hidden = true;
             participantsList.innerHTML = "";
             pollsContainer.innerHTML = "";
@@ -164,7 +180,6 @@
                     radio.type = "radio";
                     radio.name = `poll-${poll.id}`;
                     radio.value = choice;
-                    radio.disabled = !poll.open;
 
                     label.appendChild(radio);
                     label.append(` ${choice} - ${poll.results[choice] ?? 0}`);
@@ -173,18 +188,18 @@
                 });
                 form.appendChild(ul);
 
-                if (poll.open) {
-                    const submit = document.createElement("button");
-                    submit.type = "submit";
-                    submit.textContent = "Voter";
-                    form.appendChild(submit);
-                }
+                const submit = document.createElement("button");
+                submit.type = "submit";
+                submit.textContent = "Voter";
+                form.appendChild(submit);
 
                 form.addEventListener("submit", (e) => {
                     e.preventDefault();
                     const selected = form.querySelector(`input[name="poll-${poll.id}"]:checked`);
-                    if (!selected) return;
-                    socket.emit("vote", { pollId: poll.id, choice: selected.value });
+                    socket.emit("vote", {
+                        pollId: poll.id,
+                        choice: selected ? selected.value : "",
+                    });
                 });
 
                 pollsContainer.appendChild(form);
