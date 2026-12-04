@@ -16,6 +16,7 @@
 
     <section id="login-section">
         <form id="login-form">
+            <label for="pseudo">Ton pseudo</label>
             <input id="pseudo" type="text" placeholder="Ton pseudo" required />
             <button type="submit">Se connecter</button>
         </form>
@@ -25,6 +26,9 @@
         <p>Connecté en tant que <strong id="current-pseudo"></strong></p>
         <h2>Choisis une salle</h2>
         <div id="room-buttons"></div>
+        <form id="logout-form">
+            <button type="submit">Déconnexion</button>
+        </form>
     </section>
 
     <section id="room-section" hidden>
